@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { ref, onValue, remove, set } from 'firebase/database';
+import { db } from './firebase';
 import styles from './App.module.css';
 
 function App() {
@@ -10,17 +12,20 @@ function App() {
 	const [searchValue, setSearchValue] = useState('');
 
 	useEffect(() => {
-		fetch('http://localhost:3000/todos')
-			.then((response) => response.json())
-			.then((json) => {
-				if (isSorted)
-					setTodos(
-						json.sort((a, b) =>
-							a.title.toLowerCase().localeCompare(b.title.toLowerCase()),
-						),
-					);
-				else setTodos(json);
-			});
+		const todosDbRef = ref(db, 'todos');
+
+		return onValue(todosDbRef, (snapshot) => {
+			let loadedTodos = [];
+			if (snapshot.val()) loadedTodos = Object.entries(snapshot.val());
+
+			if (isSorted)
+				setTodos(
+					loadedTodos.sort((a, b) =>
+						a[1].title.toLowerCase().localeCompare(b[1].title.toLowerCase()),
+					),
+				);
+			else setTodos(loadedTodos);
+		});
 	}, [isSorted]);
 
 	const addTodoButtonHandle = () => {
@@ -28,30 +33,22 @@ function App() {
 			setNewTodo('');
 			return;
 		}
-		fetch('http://localhost:3000/todos', {
-			method: 'POST',
-			headers: { 'Content-type': 'application/json;charset=utf-8' },
-			body: JSON.stringify({
-				id: Date.now(),
-				title: newTodo.trim(),
-			}),
+		const newId = Date.now();
+		const todosDbRef = ref(db, `todos/${newId}/`);
+
+		set(todosDbRef, {
+			id: newId,
+			title: newTodo.trim(),
 		})
-			.then((rawResponse) => rawResponse.json())
-			.then((response) => {
-				setTodos((prevTodos) => [...prevTodos, response]);
+			.then(() => {
 				setNewTodo('');
 			})
 			.finally(() => resetSearch());
 	};
 
 	const deleteTodoButtonHandler = (targetId) => {
-		fetch(`http://localhost:3000/todos/${targetId}`, {
-			method: 'DELETE',
-		})
-			.then(() => {
-				setTodos((prevTodos) => prevTodos.filter((todo) => todo.id !== targetId));
-			})
-			.finally(() => resetSearch());
+		const todosDbRef = ref(db, `todos/${targetId}`);
+		remove(todosDbRef).finally(() => resetSearch());
 	};
 
 	const updateButtonHandler = (e, targetId) => {
@@ -60,33 +57,22 @@ function App() {
 				setCurrentUpdating('');
 				return;
 			}
-			fetch(`http://localhost:3000/todos/${targetId}`, {
-				method: 'PUT',
-				headers: { 'Content-type': 'application/json;charset=utf-8' },
-				body: JSON.stringify({
-					id: targetId,
-					title: e.target.value.trim(),
-				}),
-			})
-				.then((response) => response.json())
-				.then((updatedTodo) => {
-					setTodos((prevTodos) =>
-						prevTodos.map((todo) =>
-							todo.id === updatedTodo.id ? updatedTodo : todo,
-						),
-					);
-				})
-				.finally(() => {
-					setCurrentUpdating('');
-					resetSearch();
-				});
+
+			const todosDbRef = ref(db, `todos/${targetId}`);
+			set(todosDbRef, {
+				id: targetId,
+				title: e.target.value.trim(),
+			}).finally(() => {
+				setCurrentUpdating('');
+				resetSearch();
+			});
 		}
 	};
 
 	const searchInputHandler = (value) => {
 		setSearchValue(value);
 		if (value && value.length > 2) {
-			setFindedTodos(todos.filter((todo) => todo.title.includes(value)));
+			setFindedTodos(todos.filter((todo) => todo[1].title.includes(value)));
 		} else setFindedTodos([]);
 	};
 
@@ -107,13 +93,14 @@ function App() {
 					<input
 						className={styles.searchInput}
 						type="text"
+						placeholder="Поиск начинается с трех символов"
 						value={searchValue}
 						onChange={({ target }) => searchInputHandler(target.value)}
 					/>
 				</div>
 			)}
 
-			{Object.entries(findedTodos.length === 0 ? todos : findedTodos).map(
+			{(findedTodos.length === 0 ? todos : findedTodos).map(
 				([key, { id, title }]) => {
 					return (
 						<div className={styles.todoItem} key={key}>
