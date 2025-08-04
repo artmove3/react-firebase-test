@@ -2,7 +2,7 @@ import { initializeApp } from 'firebase/app';
 import { getDatabase } from 'firebase/database';
 
 const firebaseConfig = {
-	apiKey: 'AIzaSyCV1KPmjFP7BfCuHXSt31-i4J8kKGzjCfw',
+	
 	authDomain: 'react-server-firebase-test.firebaseapp.com',
 	databaseURL:
 		'https://react-server-firebase-test-default-rtdb.europe-west1.firebasedatabase.app',
